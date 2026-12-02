@@ -662,7 +662,15 @@ mod tests {
 
     #[cfg(any(not(target_os = "linux"), feature = "x11"))]
     #[test]
+    #[cfg_attr(
+        all(target_os = "linux", not(has_xvfb)),
+        ignore = "requires Xvfb, xvfb-run, and xauth at build time"
+    )]
     fn test_capture_screen_portion() {
+        #[cfg(target_os = "linux")]
+        if crate::linux::run_x11_test("bitmap::tests::test_capture_screen_portion") {
+            return;
+        }
         let mut uncropped: Bitmap = capture_screen().unwrap();
         let size_pixels = crate::screen::size().scaled(crate::screen::scale()).round();
         assert_eq!(uncropped.image.width(), size_pixels.width as u32);

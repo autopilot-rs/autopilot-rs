@@ -28,6 +28,13 @@ Without a desktop backend, bitmap processing is available, while desktop input
 and screen queries panic with an explanatory message. No public API changes are
 needed to select a backend.
 
+On Linux, `cargo test` automatically runs the live X11 screenshot and mouse
+tests in private Xvfb processes. Install Xvfb, its `xvfb-run` wrapper, and
+`xauth` to run them. No desktop session or special test arguments are needed,
+including on a Wayland desktop. These tests exercise the X11 backend.
+If any of these tools is missing at build time, revelant tests are marked
+`ignored`; changes to `PATH` or the tools trigger a new availability check.
+
 ## Examples
 
 The following will move the mouse across the screen as a sine wave:

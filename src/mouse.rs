@@ -280,7 +280,15 @@ mod tests {
     use crate::screen;
 
     #[test]
+    #[cfg_attr(
+        all(target_os = "linux", not(has_xvfb)),
+        ignore = "requires Xvfb, xvfb-run, and xauth at build time"
+    )]
     fn test_move_to() {
+        #[cfg(target_os = "linux")]
+        if crate::linux::run_x11_test("mouse::tests::test_move_to") {
+            return;
+        }
         let size = screen::size();
         let scale = screen::scale();
         let mut rng = rng();

@@ -38,14 +38,14 @@ jobs:
         --allow-downgrade --no-self-update
     - name: Install system dependencies
       if: matrix.os == 'ubuntu-latest'
-      run: sudo apt-get install -y libxtst-dev xvfb
+      run: sudo apt-get install -y libxtst-dev xvfb xauth
     - name: Build
       run: cargo build --verbose --all
     - name: Lint
       run: cargo clippy -- -D warnings
-    - name: XVFB Test
+    - name: Test
       if: matrix.os == 'ubuntu-latest'
-      run: xvfb-run --auto-servernum cargo test --verbose
+      run: cargo test --verbose
     - name: Test without X11
       if: matrix.os == 'ubuntu-latest' && matrix.toolchain == 'stable'
       run: cargo test --verbose --no-default-features
