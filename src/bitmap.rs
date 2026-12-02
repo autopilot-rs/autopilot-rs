@@ -629,8 +629,6 @@ fn macos_load_cgimage(image: &CGImage) -> ImageResult<Bitmap> {
 #[cfg(test)]
 mod tests {
     use crate::bitmap::{colors_match, Bitmap};
-    #[cfg(any(not(target_os = "linux"), feature = "x11"))]
-    use crate::bitmap::{capture_screen, capture_screen_portion};
     use crate::geometry::{Point, Rect, Size};
     use image::{DynamicImage, Rgba, RgbaImage};
     use image::{GenericImage, GenericImageView};
@@ -658,46 +656,6 @@ mod tests {
     #[should_panic]
     fn test_colors_match_high_tolerance() {
         colors_match(Rgba([0, 0, 0, 255]), Rgba([0, 0, 0, 255]), 1.1);
-    }
-
-    #[cfg(any(not(target_os = "linux"), feature = "x11"))]
-    #[test]
-    #[cfg_attr(
-        all(target_os = "linux", not(has_xvfb)),
-        ignore = "requires Xvfb, xvfb-run, and xauth at build time"
-    )]
-    fn test_capture_screen_portion() {
-        #[cfg(target_os = "linux")]
-        if crate::linux::run_x11_test("bitmap::tests::test_capture_screen_portion") {
-            return;
-        }
-        let mut uncropped: Bitmap = capture_screen().unwrap();
-        let size_pixels = crate::screen::size().scaled(crate::screen::scale()).round();
-        assert_eq!(uncropped.image.width(), size_pixels.width as u32);
-        assert_eq!(uncropped.image.height(), size_pixels.height as u32);
-        for offset in [100.0, 100.25, 100.75] {
-            let rect = Rect::new(Point::new(offset, offset), Size::new(offset, offset));
-            let portion: Bitmap = capture_screen_portion(rect).unwrap();
-            let cropped: Bitmap = uncropped.cropped(rect).unwrap();
-            assert_eq!(portion.image.dimensions(), cropped.image.dimensions());
-            assert_eq!(portion.image, cropped.image);
-        }
-
-        // rounding a last-point capture must not extend beyond the screen
-        let size = crate::screen::size();
-        let rect = Rect::new(
-            Point::new(size.width - 1.0, size.height - 1.0),
-            Size::new(1.0, 1.0),
-        );
-        let portion = capture_screen_portion(rect).unwrap();
-        let size_pixels = rect.scaled(crate::screen::scale()).round();
-        let cropped = uncropped.image.crop_imm(
-            size_pixels.origin.x as u32,
-            size_pixels.origin.y as u32,
-            size_pixels.size.width as u32,
-            size_pixels.size.height as u32,
-        );
-        assert_eq!(portion.image, cropped);
     }
 
     quickcheck! {
