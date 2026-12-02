@@ -32,10 +32,10 @@ extern crate core_foundation;
 extern crate core_graphics;
 #[cfg(windows)]
 extern crate winapi;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "x11"))]
 #[macro_use(defer)]
 extern crate scopeguard;
 #[cfg(windows)]
 extern crate scopeguard;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "x11"))]
 extern crate x11;

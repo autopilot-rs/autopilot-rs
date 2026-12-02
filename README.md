@@ -15,6 +15,19 @@ Currently supported on macOS, Windows, and X11 with the XTest extension.
 
 Builds use Rust 1.98.1, selected by `rust-toolchain.toml`.
 
+## Linux backends
+
+The default `x11` Cargo feature enables X11/XTest input and screen capture.
+Disable default features to build without X11 or its development libraries:
+
+```toml
+autopilot = { version = "0.4.1", default-features = false }
+```
+
+Without a desktop backend, bitmap processing is available, while desktop input
+and screen queries panic with an explanatory message. No public API changes are
+needed to select a backend.
+
 ## Examples
 
 The following will move the mouse across the screen as a sine wave:

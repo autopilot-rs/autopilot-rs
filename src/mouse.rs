@@ -272,7 +272,7 @@ fn system_scroll(direction: ScrollDirection, clicks: u32) {
     crate::linux::scroll(direction, clicks);
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(not(target_os = "linux"), feature = "x11")))]
 mod tests {
     use crate::geometry::Point;
     use crate::mouse;

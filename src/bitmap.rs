@@ -628,7 +628,9 @@ fn macos_load_cgimage(image: &CGImage) -> ImageResult<Bitmap> {
 
 #[cfg(test)]
 mod tests {
-    use crate::bitmap::{capture_screen, capture_screen_portion, colors_match, Bitmap};
+    use crate::bitmap::{colors_match, Bitmap};
+    #[cfg(any(not(target_os = "linux"), feature = "x11"))]
+    use crate::bitmap::{capture_screen, capture_screen_portion};
     use crate::geometry::{Point, Rect, Size};
     use image::{DynamicImage, Rgba, RgbaImage};
     use image::{GenericImage, GenericImageView};
@@ -658,6 +660,7 @@ mod tests {
         colors_match(Rgba([0, 0, 0, 255]), Rgba([0, 0, 0, 255]), 1.1);
     }
 
+    #[cfg(any(not(target_os = "linux"), feature = "x11"))]
     #[test]
     fn test_capture_screen_portion() {
         let mut uncropped: Bitmap = capture_screen().unwrap();

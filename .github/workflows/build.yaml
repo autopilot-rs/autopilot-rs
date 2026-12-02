@@ -46,6 +46,9 @@ jobs:
     - name: XVFB Test
       if: matrix.os == 'ubuntu-latest'
       run: xvfb-run --auto-servernum cargo test --verbose
+    - name: Test without X11
+      if: matrix.os == 'ubuntu-latest' && matrix.toolchain == 'stable'
+      run: cargo test --verbose --no-default-features
     - name: Desktop Test
       if: matrix.os != 'ubuntu-latest'
       run: cargo test --verbose
