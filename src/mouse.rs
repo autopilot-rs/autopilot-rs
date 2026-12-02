@@ -28,8 +28,6 @@ use core_graphics::geometry::CGPoint;
 #[cfg(windows)]
 use winapi::shared::minwindef::DWORD;
 
-#[cfg(target_os = "linux")]
-use crate::internal;
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Button {
@@ -255,122 +253,23 @@ fn system_scroll(direction: ScrollDirection, clicks: u32) {
 }
 
 #[cfg(target_os = "linux")]
-impl From<Button> for XButton {
-    fn from(button: Button) -> XButton {
-        match button {
-            Button::Left => X_BUTTON_LEFT,
-            Button::Middle => X_BUTTON_MIDDLE,
-            Button::Right => X_BUTTON_RIGHT,
-        }
-    }
-}
-
-#[cfg(target_os = "linux")]
-impl From<ScrollDirection> for XButton {
-    fn from(direction: ScrollDirection) -> XButton {
-        match direction {
-            ScrollDirection::Up => X_BUTTON_SCROLL_UP,
-            ScrollDirection::Down => X_BUTTON_SCROLL_DOWN,
-        }
-    }
-}
-
-#[cfg(target_os = "linux")]
 fn system_move_to(point: Point) {
-    use scopeguard::guard;
-    internal::X_MAIN_DISPLAY.with(|display| unsafe {
-        let scaled_point = point.scaled(screen::scale()).round();
-        let root_window = guard(x11::xlib::XDefaultRootWindow(display.as_ptr()), |w| {
-            x11::xlib::XDestroyWindow(display.as_ptr(), w);
-        });
-        x11::xlib::XWarpPointer(
-            display.as_ptr(),
-            0,
-            *root_window,
-            0,
-            0,
-            0,
-            0,
-            scaled_point.x as i32,
-            scaled_point.y as i32,
-        );
-        x11::xlib::XFlush(display.as_ptr());
-    });
+    crate::linux::move_to(point);
 }
 
 #[cfg(target_os = "linux")]
 fn system_location() -> Point {
-    internal::X_MAIN_DISPLAY.with(|display| unsafe {
-        let root_window = x11::xlib::XDefaultRootWindow(display.as_ptr());
-        let mut x: i32 = 0;
-        let mut y: i32 = 0;
-        let mut unused_a: x11::xlib::Window = 0;
-        let mut unused_b: x11::xlib::Window = 0;
-        let mut unused_c: i32 = 0;
-        let mut unused_d: i32 = 0;
-        let mut unused_e: u32 = 0;
-        x11::xlib::XQueryPointer(
-            display.as_ptr(),
-            root_window,
-            &mut unused_a,
-            &mut unused_b,
-            &mut x,
-            &mut y,
-            &mut unused_c,
-            &mut unused_d,
-            &mut unused_e,
-        );
-        Point::from_pixel(f64::from(x), f64::from(y), screen::scale())
-    })
-}
-
-#[cfg(target_os = "linux")]
-fn send_button_event(display: *mut x11::xlib::Display, button: XButton, down: bool) {
-    unsafe {
-        XTestFakeButtonEvent(display, button, down as i32, x11::xlib::CurrentTime);
-        x11::xlib::XFlush(display);
-    };
+    crate::linux::location()
 }
 
 #[cfg(target_os = "linux")]
 fn system_toggle(button: Button, down: bool) {
-    internal::X_MAIN_DISPLAY.with(|display| {
-        send_button_event(display.as_ptr(), XButton::from(button), down);
-    });
+    crate::linux::toggle_button(button, down);
 }
 
 #[cfg(target_os = "linux")]
 fn system_scroll(direction: ScrollDirection, clicks: u32) {
-    internal::X_MAIN_DISPLAY.with(|display| {
-        for _ in 0..clicks {
-            send_button_event(display.as_ptr(), XButton::from(direction), true);
-            send_button_event(display.as_ptr(), XButton::from(direction), false);
-        }
-    });
-}
-
-#[cfg(target_os = "linux")]
-type XButton = u32;
-
-#[cfg(target_os = "linux")]
-const X_BUTTON_LEFT: XButton = 1;
-#[cfg(target_os = "linux")]
-const X_BUTTON_MIDDLE: XButton = 2;
-#[cfg(target_os = "linux")]
-const X_BUTTON_RIGHT: XButton = 3;
-#[cfg(target_os = "linux")]
-const X_BUTTON_SCROLL_UP: XButton = 4;
-#[cfg(target_os = "linux")]
-const X_BUTTON_SCROLL_DOWN: XButton = 5;
-
-#[cfg(target_os = "linux")]
-unsafe extern "C" {
-    unsafe fn XTestFakeButtonEvent(
-        display: *mut x11::xlib::Display,
-        button: u32,
-        is_press: i32,
-        delay: x11::xlib::Time,
-    ) -> i32;
+    crate::linux::scroll(direction, clicks);
 }
 
 #[cfg(test)]

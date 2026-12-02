@@ -12,7 +12,9 @@
 extern crate image;
 
 use crate::geometry::{Point, Rect, Size};
-use image::{DynamicImage, GenericImage, GenericImageView, ImageError, ImageResult, Pixel, Rgba};
+use image::{DynamicImage, GenericImageView, ImageError, ImageResult, Pixel, Rgba};
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+use image::GenericImage;
 use image::error::{LimitError, LimitErrorKind};
 use crate::screen;
 
@@ -23,9 +25,7 @@ use core_graphics::image::CGImage;
 #[cfg(target_os = "macos")]
 use libc;
 
-#[cfg(target_os = "linux")]
-use crate::internal;
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
 use scopeguard::guard;
 
 #[derive(Clone)]
@@ -579,54 +579,7 @@ fn system_capture_screen_portion(rect: Rect) -> ImageResult<Bitmap> {
 
 #[cfg(target_os = "linux")]
 fn system_capture_screen_portion(rect: Rect) -> ImageResult<Bitmap> {
-    internal::X_MAIN_DISPLAY.with(|display| {
-        let mut scaled_rect = rect.scaled(screen::scale()).round();
-        let size_pixels = screen::size().scaled(screen::scale()).round();
-        scaled_rect.size.width = scaled_rect.size.width.min(size_pixels.width - scaled_rect.origin.x);
-        scaled_rect.size.height = scaled_rect.size.height.min(size_pixels.height - scaled_rect.origin.y);
-        let root_window = unsafe {
-            guard(x11::xlib::XDefaultRootWindow(display.as_ptr()), |w| {
-                x11::xlib::XDestroyWindow(display.as_ptr(), w);
-            })
-        };
-        let image_ptr = unsafe {
-            guard(
-                x11::xlib::XGetImage(
-                    display.as_ptr(),
-                    *root_window,
-                    scaled_rect.origin.x as i32,
-                    scaled_rect.origin.y as i32,
-                    scaled_rect.size.width as u32,
-                    scaled_rect.size.height as u32,
-                    x11::xlib::XAllPlanes(),
-                    x11::xlib::ZPixmap,
-                ),
-                |i| {
-                    x11::xlib::XDestroyImage(i);
-                },
-            )
-        };
-        if image_ptr.is_null() {
-            return Err(ImageError::IoError(std::io::Error::other(
-                "Could not capture screen portion".to_string()
-            )));
-        }
-        let image = unsafe { **image_ptr };
-        let bytes_per_pixel = image.bits_per_pixel / 8;
-        let buflen: usize = image.width as usize * image.height as usize * bytes_per_pixel as usize;
-        let buffer: &[u8] = unsafe { std::slice::from_raw_parts(image.data as *mut u8, buflen) };
-        let mut img = DynamicImage::new_rgb8(image.width as u32, image.height as u32);
-        for x in 0..image.width {
-            for y in 0..image.height {
-                let offset: usize = image.bytes_per_line as usize * y as usize
-                    + bytes_per_pixel as usize * x as usize;
-                let (b, g, r) = (buffer[offset], buffer[offset + 1], buffer[offset + 2]);
-                img.put_pixel(x as u32, y as u32, Rgba([r, g, b, 255]));
-            }
-        }
-        let bmp = Bitmap::new(img, Some(screen::scale()));
-        Ok(bmp)
-    })
+    crate::linux::capture_screen_portion(rect)
 }
 
 #[cfg(target_os = "macos")]

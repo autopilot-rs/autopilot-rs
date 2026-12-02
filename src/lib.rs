@@ -10,6 +10,8 @@ pub mod alert;
 pub mod bitmap;
 pub mod geometry;
 mod internal;
+#[cfg(target_os = "linux")]
+mod linux;
 pub mod key;
 pub mod mouse;
 pub mod screen;
