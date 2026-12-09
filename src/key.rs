@@ -16,8 +16,6 @@ use core_graphics::event::{CGEvent, CGEventFlags, CGKeyCode};
 use core_graphics::event_source::CGEventSource;
 #[cfg(target_os = "macos")]
 use core_graphics::event_source::CGEventSourceStateID::HIDSystemState;
-#[cfg(target_os = "linux")]
-use crate::internal;
 
 use self::rand::RngExt;
 
@@ -618,53 +616,17 @@ impl From<KeyCode> for XKeyCode {
 }
 
 #[cfg(target_os = "linux")]
-fn x_send_key_event(
-    display: *mut x11::xlib::Display,
-    keycode: XKeyCode,
-    down: bool,
-    delay_ms: u64,
-) {
-    unsafe {
-        XTestFakeKeyEvent(
-            display,
-            x11::xlib::XKeysymToKeycode(display, keycode as libc::c_ulong),
-            down as i32,
-            x11::xlib::CurrentTime,
-        );
-        x11::xlib::XFlush(display);
-    };
-
-    std::thread::sleep(std::time::Duration::from_millis(delay_ms));
-}
-
-#[cfg(target_os = "linux")]
 fn system_toggle<T: KeyCodeConvertible>(
     key: &T,
     down: bool,
     flags: &[Flag],
     modifier_delay_ms: u64,
 ) {
-    internal::X_MAIN_DISPLAY.with(|display| {
-        for &flag in flags.iter() {
-            x_send_key_event(
-                display.as_ptr(),
-                XKeyCode::from(flag),
-                down,
-                modifier_delay_ms,
-            );
-        }
-        x_send_key_event(display.as_ptr(), key.code(), down, 0);
-    })
-}
-
-#[cfg(target_os = "linux")]
-unsafe extern "C" {
-    unsafe fn XTestFakeKeyEvent(
-        display: *mut x11::xlib::Display,
-        keycode: u8,
-        is_press: i32,
-        delay: x11::xlib::Time,
-    ) -> i32;
+    for &flag in flags {
+        crate::linux::toggle_key(XKeyCode::from(flag), down);
+        std::thread::sleep(std::time::Duration::from_millis(modifier_delay_ms));
+    }
+    crate::linux::toggle_key(key.code(), down);
 }
 
 #[cfg(all(test, target_os = "linux"))]
