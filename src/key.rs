@@ -194,49 +194,11 @@ fn char_to_key_code(character: char) -> CGKeyCode {
 
 #[cfg(target_os = "linux")]
 fn char_to_key_code(character: char) -> XKeyCode {
-    match character {
-        ' ' => XKeyCode::from(x11::keysym::XK_space),
-        '!' => XKeyCode::from(x11::keysym::XK_exclam),
-        '"' => XKeyCode::from(x11::keysym::XK_quotedbl),
-        '#' => XKeyCode::from(x11::keysym::XK_numbersign),
-        '$' => XKeyCode::from(x11::keysym::XK_dollar),
-        '%' => XKeyCode::from(x11::keysym::XK_percent),
-        '&' => XKeyCode::from(x11::keysym::XK_ampersand),
-        '(' => XKeyCode::from(x11::keysym::XK_parenleft),
-        ')' => XKeyCode::from(x11::keysym::XK_parenright),
-        '*' => XKeyCode::from(x11::keysym::XK_asterisk),
-        '+' => XKeyCode::from(x11::keysym::XK_plus),
-        ',' => XKeyCode::from(x11::keysym::XK_comma),
-        '-' => XKeyCode::from(x11::keysym::XK_minus),
-        '.' => XKeyCode::from(x11::keysym::XK_period),
-        '/' => XKeyCode::from(x11::keysym::XK_slash),
-        ':' => XKeyCode::from(x11::keysym::XK_colon),
-        ';' => XKeyCode::from(x11::keysym::XK_semicolon),
-        '<' => XKeyCode::from(x11::keysym::XK_less),
-        '=' => XKeyCode::from(x11::keysym::XK_equal),
-        '>' => XKeyCode::from(x11::keysym::XK_greater),
-        '?' => XKeyCode::from(x11::keysym::XK_question),
-        '@' => XKeyCode::from(x11::keysym::XK_at),
-        '[' => XKeyCode::from(x11::keysym::XK_bracketleft),
-        '\'' => XKeyCode::from(x11::keysym::XK_apostrophe),
-        '\\' => XKeyCode::from(x11::keysym::XK_backslash),
-        '\n' => XKeyCode::from(x11::keysym::XK_Return),
-        '\t' => XKeyCode::from(x11::keysym::XK_Tab),
-        ']' => XKeyCode::from(x11::keysym::XK_bracketright),
-        '^' => XKeyCode::from(x11::keysym::XK_asciicircum),
-        '_' => XKeyCode::from(x11::keysym::XK_underscore),
-        '`' => XKeyCode::from(x11::keysym::XK_grave),
-        '{' => XKeyCode::from(x11::keysym::XK_braceleft),
-        '|' => XKeyCode::from(x11::keysym::XK_bar),
-        '}' => XKeyCode::from(x11::keysym::XK_braceright),
-        '~' => XKeyCode::from(x11::keysym::XK_asciitilde),
-        _ => unsafe {
-            let mut buf = [0u8; 5];
-            x11::xlib::XStringToKeysym(
-                character.encode_utf8(&mut buf).as_ptr() as *const libc::c_char
-            ) as XKeyCode
-        },
-    }
+    let keysym = match character {
+        '\n' => xkeysym::Keysym::Return,
+        _ => xkeysym::Keysym::from_char(character),
+    };
+    u64::from(keysym.raw())
 }
 
 #[cfg(target_os = "macos")]
@@ -572,11 +534,11 @@ type XKeyCode = u64;
 impl From<Flag> for XKeyCode {
     fn from(flag: Flag) -> XKeyCode {
         let x_code = match flag {
-            Flag::Shift => x11::keysym::XK_Shift_L,
-            Flag::Control => x11::keysym::XK_Control_L,
-            Flag::Alt => x11::keysym::XK_Alt_L,
-            Flag::Meta => x11::keysym::XK_Meta_L,
-            Flag::Help => x11::keysym::XK_Help,
+            Flag::Shift => xkeysym::key::Shift_L,
+            Flag::Control => xkeysym::key::Control_L,
+            Flag::Alt => xkeysym::key::Alt_L,
+            Flag::Meta => xkeysym::key::Meta_L,
+            Flag::Help => xkeysym::key::Help,
         };
         XKeyCode::from(x_code)
     }
@@ -586,70 +548,70 @@ impl From<Flag> for XKeyCode {
 impl From<KeyCode> for XKeyCode {
     fn from(code: KeyCode) -> XKeyCode {
         let x_code = match code {
-            KeyCode::F1 => x11::keysym::XK_F1,
-            KeyCode::F2 => x11::keysym::XK_F2,
-            KeyCode::F3 => x11::keysym::XK_F3,
-            KeyCode::F4 => x11::keysym::XK_F4,
-            KeyCode::F5 => x11::keysym::XK_F5,
-            KeyCode::F6 => x11::keysym::XK_F6,
-            KeyCode::F7 => x11::keysym::XK_F7,
-            KeyCode::F8 => x11::keysym::XK_F8,
-            KeyCode::F9 => x11::keysym::XK_F9,
-            KeyCode::F10 => x11::keysym::XK_F10,
-            KeyCode::F11 => x11::keysym::XK_F11,
-            KeyCode::F12 => x11::keysym::XK_F12,
-            KeyCode::F13 => x11::keysym::XK_F13,
-            KeyCode::F14 => x11::keysym::XK_F14,
-            KeyCode::F15 => x11::keysym::XK_F15,
-            KeyCode::F16 => x11::keysym::XK_F16,
-            KeyCode::F17 => x11::keysym::XK_F17,
-            KeyCode::F18 => x11::keysym::XK_F18,
-            KeyCode::F19 => x11::keysym::XK_F19,
-            KeyCode::F20 => x11::keysym::XK_F20,
-            KeyCode::F21 => x11::keysym::XK_F21,
-            KeyCode::F22 => x11::keysym::XK_F22,
-            KeyCode::F23 => x11::keysym::XK_F23,
-            KeyCode::F24 => x11::keysym::XK_F24,
-            KeyCode::LeftArrow => x11::keysym::XK_Left,
-            KeyCode::Control => x11::keysym::XK_Control_L,
-            KeyCode::RightArrow => x11::keysym::XK_Right,
-            KeyCode::DownArrow => x11::keysym::XK_Down,
-            KeyCode::End => x11::keysym::XK_End,
-            KeyCode::UpArrow => x11::keysym::XK_Up,
-            KeyCode::PageUp => x11::keysym::XK_Page_Up,
-            KeyCode::Alt => x11::keysym::XK_Alt_L,
-            KeyCode::Return => x11::keysym::XK_Return,
-            KeyCode::PageDown => x11::keysym::XK_Page_Down,
-            KeyCode::Delete => x11::keysym::XK_Delete,
-            KeyCode::Insert => x11::keysym::XK_Insert,
-            KeyCode::Home => x11::keysym::XK_Home,
-            KeyCode::Escape => x11::keysym::XK_Escape,
-            KeyCode::Backspace => x11::keysym::XK_BackSpace,
-            KeyCode::Meta => x11::keysym::XK_Meta_L,
-            KeyCode::CapsLock => x11::keysym::XK_Caps_Lock,
-            KeyCode::Shift => x11::keysym::XK_Shift_L,
-            KeyCode::Tab => x11::keysym::XK_Tab,
-            KeyCode::Space => x11::keysym::XK_space,
-            KeyCode::PrintScreen => x11::keysym::XK_Print,
-            KeyCode::ScrollLock => x11::keysym::XK_Scroll_Lock,
-            KeyCode::Pause => x11::keysym::XK_Pause,
-            KeyCode::Num0 => x11::keysym::XK_KP_0,
-            KeyCode::Num1 => x11::keysym::XK_KP_1,
-            KeyCode::Num2 => x11::keysym::XK_KP_2,
-            KeyCode::Num3 => x11::keysym::XK_KP_3,
-            KeyCode::Num4 => x11::keysym::XK_KP_4,
-            KeyCode::Num5 => x11::keysym::XK_KP_5,
-            KeyCode::Num6 => x11::keysym::XK_KP_6,
-            KeyCode::Num7 => x11::keysym::XK_KP_7,
-            KeyCode::Num8 => x11::keysym::XK_KP_8,
-            KeyCode::Num9 => x11::keysym::XK_KP_9,
-            KeyCode::NumDecimal => x11::keysym::XK_KP_Decimal,
-            KeyCode::NumLock => x11::keysym::XK_Num_Lock,
-            KeyCode::NumDivide => x11::keysym::XK_KP_Divide,
-            KeyCode::NumMultiply => x11::keysym::XK_KP_Multiply,
-            KeyCode::NumSubtract => x11::keysym::XK_KP_Subtract,
-            KeyCode::NumAdd => x11::keysym::XK_KP_Add,
-            KeyCode::NumEnter => x11::keysym::XK_KP_Enter,
+            KeyCode::F1 => xkeysym::key::F1,
+            KeyCode::F2 => xkeysym::key::F2,
+            KeyCode::F3 => xkeysym::key::F3,
+            KeyCode::F4 => xkeysym::key::F4,
+            KeyCode::F5 => xkeysym::key::F5,
+            KeyCode::F6 => xkeysym::key::F6,
+            KeyCode::F7 => xkeysym::key::F7,
+            KeyCode::F8 => xkeysym::key::F8,
+            KeyCode::F9 => xkeysym::key::F9,
+            KeyCode::F10 => xkeysym::key::F10,
+            KeyCode::F11 => xkeysym::key::F11,
+            KeyCode::F12 => xkeysym::key::F12,
+            KeyCode::F13 => xkeysym::key::F13,
+            KeyCode::F14 => xkeysym::key::F14,
+            KeyCode::F15 => xkeysym::key::F15,
+            KeyCode::F16 => xkeysym::key::F16,
+            KeyCode::F17 => xkeysym::key::F17,
+            KeyCode::F18 => xkeysym::key::F18,
+            KeyCode::F19 => xkeysym::key::F19,
+            KeyCode::F20 => xkeysym::key::F20,
+            KeyCode::F21 => xkeysym::key::F21,
+            KeyCode::F22 => xkeysym::key::F22,
+            KeyCode::F23 => xkeysym::key::F23,
+            KeyCode::F24 => xkeysym::key::F24,
+            KeyCode::LeftArrow => xkeysym::key::Left,
+            KeyCode::Control => xkeysym::key::Control_L,
+            KeyCode::RightArrow => xkeysym::key::Right,
+            KeyCode::DownArrow => xkeysym::key::Down,
+            KeyCode::End => xkeysym::key::End,
+            KeyCode::UpArrow => xkeysym::key::Up,
+            KeyCode::PageUp => xkeysym::key::Page_Up,
+            KeyCode::Alt => xkeysym::key::Alt_L,
+            KeyCode::Return => xkeysym::key::Return,
+            KeyCode::PageDown => xkeysym::key::Page_Down,
+            KeyCode::Delete => xkeysym::key::Delete,
+            KeyCode::Insert => xkeysym::key::Insert,
+            KeyCode::Home => xkeysym::key::Home,
+            KeyCode::Escape => xkeysym::key::Escape,
+            KeyCode::Backspace => xkeysym::key::BackSpace,
+            KeyCode::Meta => xkeysym::key::Meta_L,
+            KeyCode::CapsLock => xkeysym::key::Caps_Lock,
+            KeyCode::Shift => xkeysym::key::Shift_L,
+            KeyCode::Tab => xkeysym::key::Tab,
+            KeyCode::Space => xkeysym::key::space,
+            KeyCode::PrintScreen => xkeysym::key::Print,
+            KeyCode::ScrollLock => xkeysym::key::Scroll_Lock,
+            KeyCode::Pause => xkeysym::key::Pause,
+            KeyCode::Num0 => xkeysym::key::KP_0,
+            KeyCode::Num1 => xkeysym::key::KP_1,
+            KeyCode::Num2 => xkeysym::key::KP_2,
+            KeyCode::Num3 => xkeysym::key::KP_3,
+            KeyCode::Num4 => xkeysym::key::KP_4,
+            KeyCode::Num5 => xkeysym::key::KP_5,
+            KeyCode::Num6 => xkeysym::key::KP_6,
+            KeyCode::Num7 => xkeysym::key::KP_7,
+            KeyCode::Num8 => xkeysym::key::KP_8,
+            KeyCode::Num9 => xkeysym::key::KP_9,
+            KeyCode::NumDecimal => xkeysym::key::KP_Decimal,
+            KeyCode::NumLock => xkeysym::key::Num_Lock,
+            KeyCode::NumDivide => xkeysym::key::KP_Divide,
+            KeyCode::NumMultiply => xkeysym::key::KP_Multiply,
+            KeyCode::NumSubtract => xkeysym::key::KP_Subtract,
+            KeyCode::NumAdd => xkeysym::key::KP_Add,
+            KeyCode::NumEnter => xkeysym::key::KP_Enter,
         };
         XKeyCode::from(x_code)
     }
@@ -703,4 +665,72 @@ unsafe extern "C" {
         is_press: i32,
         delay: x11::xlib::Time,
     ) -> i32;
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_control_character_key_codes() {
+        for (character, expected) in [
+            ('\n', 0xff0d),
+            ('\r', 0xff0d),
+            ('\t', 0xff09),
+            ('\u{8}', 0xff08),
+            ('\u{1b}', 0xff1b),
+            ('\u{7f}', 0xffff),
+        ] {
+            let code: u64 = Character(character).code();
+            assert_eq!(code, expected, "{character:?}");
+        }
+    }
+
+    #[test]
+    fn test_printable_character_key_codes() {
+        for character in ' '..='~' {
+            assert_eq!(
+                Character(character).code(),
+                character as u64,
+                "{character:?}"
+            );
+        }
+        for (character, expected) in [
+            ('é', 0x00e9),
+            ('λ', 0x07eb),
+            ('€', 0x20ac),
+            ('🦀', 0x0101f980),
+        ] {
+            assert_eq!(Character(character).code(), expected, "{character:?}");
+        }
+    }
+
+    #[test]
+    fn test_named_key_codes() {
+        for (key, expected) in [
+            (KeyCode::F1, 0xffbe),
+            (KeyCode::F24, 0xffd5),
+            (KeyCode::LeftArrow, 0xff51),
+            (KeyCode::Return, 0xff0d),
+            (KeyCode::Tab, 0xff09),
+            (KeyCode::Num0, 0xffb0),
+            (KeyCode::Num9, 0xffb9),
+            (KeyCode::NumEnter, 0xff8d),
+        ] {
+            assert_eq!(Code(key).code(), expected, "{key:?}");
+        }
+    }
+
+    #[test]
+    fn test_modifier_key_codes() {
+        for (flag, expected) in [
+            (Flag::Shift, 0xffe1),
+            (Flag::Control, 0xffe3),
+            (Flag::Alt, 0xffe9),
+            (Flag::Meta, 0xffe7),
+            (Flag::Help, 0xff6a),
+        ] {
+            assert_eq!(XKeyCode::from(flag), expected, "{flag:?}");
+        }
+    }
 }
