@@ -316,7 +316,7 @@ impl Bitmap {
         predicate: F,
     ) -> Option<Point> {
         let rect = rect.unwrap_or_else(|| self.bounds());
-        let start_point = start_point.unwrap_or(self.bounds().origin);
+        let start_point = start_point.unwrap_or(rect.origin);
         if !self.bounds().is_rect_visible(rect) {
             panic!(
                 "invalid rect: {} outside of image bounds ({})",
@@ -358,7 +358,7 @@ impl Bitmap {
         matched: &'a mut dyn FnMut(Point),
     ) {
         let rect = rect.unwrap_or_else(|| self.bounds());
-        let mut start_point = start_point.unwrap_or(self.bounds().origin);
+        let mut start_point = start_point.unwrap_or(rect.origin);
         loop {
             if let Some(point) = self.find(Some(rect), Some(start_point), predicate) {
                 matched(point);
@@ -656,6 +656,22 @@ mod tests {
     #[should_panic]
     fn test_colors_match_high_tolerance() {
         colors_match(Rgba([0, 0, 0, 255]), Rgba([0, 0, 0, 255]), 1.1);
+    }
+
+    #[test]
+    fn test_search_starts_at_rect_origin() {
+        let bmp = Bitmap::new(DynamicImage::new_rgba8(3, 2), None);
+        let needle = Bitmap::new(DynamicImage::new_rgba8(1, 1), None);
+        let color = Rgba([0; 4]);
+        let origin = Point::new(2.0, 1.0);
+        let rect = Some(Rect::new(origin, needle.size));
+
+        assert_eq!(bmp.find_color(color, None, rect, None), Some(origin));
+        assert_eq!(bmp.find_every_color(color, None, rect, None), [origin]);
+        assert_eq!(bmp.count_of_color(color, None, rect, None), 1);
+        assert_eq!(bmp.find_bitmap(&needle, None, rect, None), Some(origin));
+        assert_eq!(bmp.find_every_bitmap(&needle, None, rect, None), [origin]);
+        assert_eq!(bmp.count_of_bitmap(&needle, None, rect, None), 1);
     }
 
     quickcheck! {
