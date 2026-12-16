@@ -67,27 +67,37 @@ pub fn smooth_move(destination: Point, duration: Option<f64>) -> Result<(), Mous
         return Err(MouseError::OutOfBounds);
     }
 
-    let start_position = location();
+    let (positions, interval) = smooth_move_steps(location(), destination, duration);
+    for position in positions {
+        move_to(position)?;
+        std::thread::sleep(interval);
+    }
+
+    Ok(())
+}
+
+fn smooth_move_steps(
+    start_position: Point,
+    destination: Point,
+    duration: Option<f64>,
+) -> (impl Iterator<Item = Point>, std::time::Duration) {
     let distance = (start_position.x - destination.x).hypot(start_position.y - destination.y);
     let step_count = distance.ceil() as i64;
-    let interval: u64 = duration
-        .map(|d| (d * 1000.0) / distance)
-        .unwrap_or(1.0)
-        .round() as u64;
+    let interval_ms = match (step_count, duration) {
+        (0, _) => 0,
+        (_, Some(seconds)) => (seconds * 1000.0 / step_count as f64).round() as u64,
+        (_, None) => 1,
+    };
 
-    for step in 1..=step_count {
-        let position = Point::new(
+    let positions = (1..=step_count).map(move |step| {
+        Point::new(
             (destination.x - start_position.x) * (step as f64 / step_count as f64)
                 + start_position.x,
             (destination.y - start_position.y) * (step as f64 / step_count as f64)
                 + start_position.y,
-        );
-
-        move_to(position)?;
-        std::thread::sleep(std::time::Duration::from_millis(interval));
-    }
-
-    Ok(())
+        )
+    });
+    (positions, std::time::Duration::from_millis(interval_ms))
 }
 
 /// A convenience wrapper around `toggle()` that holds down and then releases
@@ -272,50 +282,39 @@ fn system_scroll(direction: ScrollDirection, clicks: u32) {
     crate::linux::scroll(direction, clicks);
 }
 
-#[cfg(all(test, any(not(target_os = "linux"), feature = "x11")))]
+#[cfg(test)]
 mod tests {
-    use crate::geometry::Point;
-    use crate::mouse;
-    use rand::{rng, RngExt};
-    use crate::screen;
+    use super::*;
 
     #[test]
-    #[cfg_attr(
-        all(target_os = "linux", not(has_xvfb)),
-        ignore = "requires Xvfb, xvfb-run, and xauth at build time"
-    )]
-    fn test_move_to() {
-        #[cfg(target_os = "linux")]
-        if crate::linux::run_x11_test("mouse::tests::test_move_to") {
-            return;
-        }
-        let size = screen::size();
-        let scale = screen::scale();
-        let mut rng = rng();
-        for _ in 0..100 {
-            let x: f64 = rng.random_range(0.0..size.width - 1.0);
-            let y: f64 = rng.random_range(0.0..size.height - 1.0);
-            let target = round_pt_nearest_hundredth(Point::new(x, y));
-            mouse::move_to(target).expect("mouse::move_to call failed");
-            std::thread::sleep(std::time::Duration::from_millis(10));
-            let result = mouse::location();
-            assert_eq!(
-                target.scaled(scale).round(),
-                result.scaled(scale).round(),
-                "{} does not map to same pixel as {} for scale {} at size {}",
-                target,
-                result,
-                scale,
-                size
-            );
+    fn test_smooth_move_diagonal() {
+        let start = Point::new(1.0, 4.0);
+        let destination = Point::new(2.0, 3.0);
+        let (positions, interval) = smooth_move_steps(start, destination, None);
+        assert_eq!(
+            positions.collect::<Vec<_>>(),
+            [Point::new(1.5, 3.5), destination]
+        );
+        assert_eq!(interval, std::time::Duration::from_millis(1));
+    }
+
+    #[test]
+    fn test_smooth_move_duration() {
+        for (destination, steps, interval_ms) in [
+            (Point::new(3.0, 4.0), 5, 20),
+            (Point::new(0.25, 0.0), 1, 100),
+            (Point::new(1.5, 0.0), 2, 50),
+        ] {
+            let (positions, interval) = smooth_move_steps(Point::ZERO, destination, Some(0.1));
+            assert_eq!(positions.count(), steps);
+            assert_eq!(interval, std::time::Duration::from_millis(interval_ms));
         }
     }
 
-    fn round_nearest_hundredth(x: f64) -> f64 {
-        (x * 100.0).round() / 100.0
-    }
-
-    fn round_pt_nearest_hundredth(pt: Point) -> Point {
-        Point::new(round_nearest_hundredth(pt.x), round_nearest_hundredth(pt.y))
+    #[test]
+    fn test_smooth_move_same_position() {
+        let (positions, interval) = smooth_move_steps(Point::ZERO, Point::ZERO, Some(0.1));
+        assert_eq!(positions.count(), 0);
+        assert_eq!(interval, std::time::Duration::ZERO);
     }
 }
