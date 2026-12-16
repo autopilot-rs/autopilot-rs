@@ -14,7 +14,7 @@ fn run_x11_test(test: &str) -> bool {
     if std::env::var("AUTOPILOT_XVFB_TEST").as_deref() == Ok(test) {
         return false;
     }
-    // Older xvfb-run wrappers can pick the same display for concurrent launches.
+    // Run one Xvfb test at a time so each can claim a free display number.
     static XVFB: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = XVFB.lock().unwrap_or_else(|error| error.into_inner());
     let output = std::process::Command::new("xvfb-run")
@@ -95,7 +95,8 @@ fn test_capture_screen_portion() {
         assert_eq!(portion.image, cropped.image);
     }
 
-    // rounding a last-point capture must not extend beyond the screen
+    // After rounding, the bottom-right capture should match the corresponding
+    // crop of the full screenshot.
     let size = screen::size();
     let rect = Rect::new(
         Point::new(size.width - 1.0, size.height - 1.0),
