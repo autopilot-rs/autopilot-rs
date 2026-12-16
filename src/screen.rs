@@ -13,8 +13,6 @@ use crate::geometry::{Point, Rect, Size};
 
 #[cfg(target_os = "macos")]
 use core_graphics::display::CGDisplay;
-#[cfg(target_os = "linux")]
-use crate::internal;
 
 /// Returns the size of the main screen in points.
 pub fn size() -> Size {
@@ -95,18 +93,12 @@ fn system_scale() -> f64 {
 
 #[cfg(target_os = "linux")]
 fn system_size() -> Size {
-    internal::X_MAIN_DISPLAY.with(|display| unsafe {
-        let scale_factor = scale();
-        let screen = x11::xlib::XDefaultScreen(display.as_ptr());
-        let width = f64::from(x11::xlib::XDisplayWidth(display.as_ptr(), screen));
-        let height = f64::from(x11::xlib::XDisplayHeight(display.as_ptr(), screen));
-        Size::new(width, height).scaled(1.0 / scale_factor)
-    })
+    crate::linux::size()
 }
 
 #[cfg(target_os = "linux")]
 fn system_scale() -> f64 {
-    internal::X_SCALE_FACTOR.with(|scale| *scale)
+    crate::linux::scale()
 }
 
 #[cfg(windows)]
