@@ -67,27 +67,37 @@ pub fn smooth_move(destination: Point, duration: Option<f64>) -> Result<(), Mous
         return Err(MouseError::OutOfBounds);
     }
 
-    let start_position = location();
+    let (positions, interval) = smooth_move_steps(location(), destination, duration);
+    for position in positions {
+        move_to(position)?;
+        std::thread::sleep(interval);
+    }
+
+    Ok(())
+}
+
+fn smooth_move_steps(
+    start_position: Point,
+    destination: Point,
+    duration: Option<f64>,
+) -> (impl Iterator<Item = Point>, std::time::Duration) {
     let distance = (start_position.x - destination.x).hypot(start_position.y - destination.y);
     let step_count = distance.ceil() as i64;
-    let interval: u64 = duration
-        .map(|d| (d * 1000.0) / distance)
-        .unwrap_or(1.0)
-        .round() as u64;
+    let interval_ms = match (step_count, duration) {
+        (0, _) => 0,
+        (_, Some(seconds)) => (seconds * 1000.0 / step_count as f64).round() as u64,
+        (_, None) => 1,
+    };
 
-    for step in 1..=step_count {
-        let position = Point::new(
+    let positions = (1..=step_count).map(move |step| {
+        Point::new(
             (destination.x - start_position.x) * (step as f64 / step_count as f64)
                 + start_position.x,
             (destination.y - start_position.y) * (step as f64 / step_count as f64)
                 + start_position.y,
-        );
-
-        move_to(position)?;
-        std::thread::sleep(std::time::Duration::from_millis(interval));
-    }
-
-    Ok(())
+        )
+    });
+    (positions, std::time::Duration::from_millis(interval_ms))
 }
 
 /// A convenience wrapper around `toggle()` that holds down and then releases
@@ -270,4 +280,41 @@ fn system_toggle(button: Button, down: bool) {
 #[cfg(target_os = "linux")]
 fn system_scroll(direction: ScrollDirection, clicks: u32) {
     crate::linux::scroll(direction, clicks);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_smooth_move_diagonal() {
+        let start = Point::new(1.0, 4.0);
+        let destination = Point::new(2.0, 3.0);
+        let (positions, interval) = smooth_move_steps(start, destination, None);
+        assert_eq!(
+            positions.collect::<Vec<_>>(),
+            [Point::new(1.5, 3.5), destination]
+        );
+        assert_eq!(interval, std::time::Duration::from_millis(1));
+    }
+
+    #[test]
+    fn test_smooth_move_duration() {
+        for (destination, steps, interval_ms) in [
+            (Point::new(3.0, 4.0), 5, 20),
+            (Point::new(0.25, 0.0), 1, 100),
+            (Point::new(1.5, 0.0), 2, 50),
+        ] {
+            let (positions, interval) = smooth_move_steps(Point::ZERO, destination, Some(0.1));
+            assert_eq!(positions.count(), steps);
+            assert_eq!(interval, std::time::Duration::from_millis(interval_ms));
+        }
+    }
+
+    #[test]
+    fn test_smooth_move_same_position() {
+        let (positions, interval) = smooth_move_steps(Point::ZERO, Point::ZERO, Some(0.1));
+        assert_eq!(positions.count(), 0);
+        assert_eq!(interval, std::time::Duration::ZERO);
+    }
 }
