@@ -128,8 +128,8 @@ impl Rect {
     #[inline]
     pub fn is_rect_visible(&self, rect: Rect) -> bool {
         self.is_point_visible(rect.origin)
-            && (rect.size.width + rect.origin.x + self.origin.x) <= self.size.width
-            && (rect.size.height + rect.origin.y + self.origin.y) <= self.size.height
+            && rect.max_x() <= self.max_x()
+            && rect.max_y() <= self.max_y()
     }
 
     #[inline]
@@ -168,5 +168,20 @@ impl fmt::Display for Size {
 impl fmt::Display for Rect {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(f, "({}, {})", self.origin, self.size)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_rect_visibility_with_nonzero_origin() {
+        let bounds = Rect::new(Point::new(10.0, 20.0), Size::new(5.0, 5.0));
+        let origin = Point::new(11.0, 22.0);
+        assert!(bounds.is_rect_visible(Rect::new(origin, Size::new(1.0, 1.0))));
+        assert!(bounds.is_rect_visible(Rect::new(origin, Size::new(4.0, 3.0))));
+        assert!(!bounds.is_rect_visible(Rect::new(origin, Size::new(5.0, 3.0))));
+        assert!(!bounds.is_rect_visible(Rect::new(origin, Size::new(4.0, 4.0))));
     }
 }

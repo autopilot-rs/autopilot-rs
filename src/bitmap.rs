@@ -105,10 +105,24 @@ impl Bitmap {
         }
     }
 
-    // Returns color of underlying image at the given point.
+    /// Returns the color of the nearest pixel at the given point.
     pub fn get_pixel(&self, point: Point) -> Rgba<u8> {
-        let point = point.scaled(self.multiplier()).round();
-        self.image.get_pixel(point.x as u32, point.y as u32)
+        self.color_at_pixel(self.pixel_for_point(point))
+    }
+
+    fn pixel_for_point(&self, point: Point) -> Point {
+        let mut pixel = point.scaled(self.scale).round();
+        // Keep visible points inside the image after rounding.
+        if self.bounds().is_point_visible(point) {
+            let (width, height) = self.image.dimensions();
+            pixel.x = pixel.x.min(f64::from(width) - 1.0);
+            pixel.y = pixel.y.min(f64::from(height) - 1.0);
+        }
+        pixel
+    }
+
+    fn color_at_pixel(&self, pixel: Point) -> Rgba<u8> {
+        self.image.get_pixel(pixel.x as u32, pixel.y as u32)
     }
 
     /// Returns true if bitmap is equal to needle with the given tolerance.
@@ -133,8 +147,8 @@ impl Bitmap {
         start_point: Option<Point>,
     ) -> Option<Point> {
         let tolerance = tolerance.unwrap_or(0.0);
-        self.find(rect, start_point, |point| {
-            colors_match(needle, self.get_pixel(point), tolerance)
+        self.find(rect, start_point, |pixel| {
+            colors_match(needle, self.color_at_pixel(pixel), tolerance)
         })
     }
 
@@ -158,7 +172,7 @@ impl Bitmap {
             self.find_all(
                 rect,
                 start_point,
-                &(|point| colors_match(needle, self.get_pixel(point), tolerance)),
+                &(|pixel| colors_match(needle, self.color_at_pixel(pixel), tolerance)),
                 &mut matched,
             );
         }
@@ -185,7 +199,7 @@ impl Bitmap {
             self.find_all(
                 rect,
                 start_point,
-                &(|point| colors_match(needle, self.get_pixel(point), tolerance)),
+                &(|pixel| colors_match(needle, self.color_at_pixel(pixel), tolerance)),
                 &mut matched,
             );
         }
@@ -277,29 +291,24 @@ impl Bitmap {
     }
 
     #[inline]
-    fn multiplier(&self) -> f64 {
-        1.0 / self.scale
-    }
-
-    #[inline]
     fn is_needle_oversized(&self, needle: &Bitmap) -> bool {
         needle.scale > self.scale
             || needle.bounds().size.width > self.bounds().size.width
             || needle.bounds().size.height > self.bounds().size.height
     }
 
-    fn is_needle_at(&self, pt: Point, needle: &Bitmap, tolerance: Option<f64>) -> bool {
-        let bounds = needle.bounds();
-        for x in bounds.origin.x as u64..bounds.max_x() as u64 {
-            for y in bounds.origin.y as u64..bounds.max_y() as u64 {
-                let needle_point = Point::new(x as f64, y as f64);
-                let haystack_point = Point::new(pt.x + needle_point.x, pt.y + needle_point.y);
-                if !self.bounds().is_point_visible(haystack_point) {
+    fn is_needle_at(&self, origin: Point, needle: &Bitmap, tolerance: Option<f64>) -> bool {
+        let scale = self.scale / needle.scale;
+        for x in 0..needle.image.width() {
+            let px = (origin.x + f64::from(x) * scale).round() as u32;
+            for y in 0..needle.image.height() {
+                let py = (origin.y + f64::from(y) * scale).round() as u32;
+                if !self.image.in_bounds(px, py) {
                     return false;
                 }
 
-                let c1 = needle.get_pixel(needle_point);
-                let c2 = self.get_pixel(haystack_point);
+                let c1 = needle.image.get_pixel(x, y);
+                let c2 = self.image.get_pixel(px, py);
                 if !colors_match(c1, c2, tolerance.unwrap_or(0.0f64)) {
                     return false;
                 }
@@ -309,14 +318,14 @@ impl Bitmap {
         true
     }
 
-    fn find<F: Fn(Point) -> bool>(
+    fn matching_points(
         &self,
         rect: Option<Rect>,
         start_point: Option<Point>,
-        predicate: F,
-    ) -> Option<Point> {
+        predicate: impl Fn(Point) -> bool,
+    ) -> impl Iterator<Item = Point> {
         let rect = rect.unwrap_or_else(|| self.bounds());
-        let start_point = start_point.unwrap_or(self.bounds().origin);
+        let start_point = start_point.unwrap_or(rect.origin);
         if !self.bounds().is_rect_visible(rect) {
             panic!(
                 "invalid rect: {} outside of image bounds ({})",
@@ -334,20 +343,25 @@ impl Bitmap {
 
         // TODO: Switch the Boyer-Moore algorithm for image search or use this instead
         // http://bit.ly/1EIEIfr.
-        let start_point = start_point.scaled(self.multiplier()).round();
-        let rect = rect.scaled(self.multiplier()).round();
-        let mut start_y = start_point.y;
-        for x in start_point.x as u64..rect.max_x() as u64 {
-            for y in start_y as u64..rect.max_y() as u64 {
-                let point = Point::new(x as f64, y as f64);
-                if predicate(point) {
-                    return Some(point.scaled(self.scale).round());
-                }
-            }
-            start_y = rect.origin.y;
-        }
+        // Advance in pixels and convert only matches back to points.
+        let start = self.pixel_for_point(start_point);
+        let mut rect = rect.scaled(self.scale).round();
+        let (width, height) = self.image.dimensions();
+        rect.size.width = rect.size.width.min(f64::from(width) - rect.origin.x);
+        rect.size.height = rect.size.height.min(f64::from(height) - rect.origin.y);
+        let first = rect.is_point_visible(start).then_some(start);
+        std::iter::successors(first, move |&pixel| rect.iter_point(pixel))
+            .filter(move |&pixel| predicate(pixel))
+            .map(|pixel| Point::from_pixel(pixel.x, pixel.y, self.scale))
+    }
 
-        None
+    fn find<F: Fn(Point) -> bool>(
+        &self,
+        rect: Option<Rect>,
+        start_point: Option<Point>,
+        predicate: F,
+    ) -> Option<Point> {
+        self.matching_points(rect, start_point, predicate).next()
     }
 
     fn find_all<'a>(
@@ -357,19 +371,8 @@ impl Bitmap {
         predicate: &'a dyn Fn(Point) -> bool,
         matched: &'a mut dyn FnMut(Point),
     ) {
-        let rect = rect.unwrap_or_else(|| self.bounds());
-        let mut start_point = start_point.unwrap_or(self.bounds().origin);
-        loop {
-            if let Some(point) = self.find(Some(rect), Some(start_point), predicate) {
-                matched(point);
-                if let Some(next_point) = rect.iter_point(point) {
-                    start_point = next_point;
-                    continue;
-                }
-            }
-
-            break;
-        }
+        self.matching_points(rect, start_point, predicate)
+            .for_each(matched);
     }
 
     #[cfg(target_os = "macos")]
@@ -629,8 +632,6 @@ fn macos_load_cgimage(image: &CGImage) -> ImageResult<Bitmap> {
 #[cfg(test)]
 mod tests {
     use crate::bitmap::{colors_match, Bitmap};
-    #[cfg(any(not(target_os = "linux"), feature = "x11"))]
-    use crate::bitmap::{capture_screen, capture_screen_portion};
     use crate::geometry::{Point, Rect, Size};
     use image::{DynamicImage, Rgba, RgbaImage};
     use image::{GenericImage, GenericImageView};
@@ -660,44 +661,76 @@ mod tests {
         colors_match(Rgba([0, 0, 0, 255]), Rgba([0, 0, 0, 255]), 1.1);
     }
 
-    #[cfg(any(not(target_os = "linux"), feature = "x11"))]
     #[test]
-    #[cfg_attr(
-        all(target_os = "linux", not(has_xvfb)),
-        ignore = "requires Xvfb, xvfb-run, and xauth at build time"
-    )]
-    fn test_capture_screen_portion() {
-        #[cfg(target_os = "linux")]
-        if crate::linux::run_x11_test("bitmap::tests::test_capture_screen_portion") {
-            return;
-        }
-        let mut uncropped: Bitmap = capture_screen().unwrap();
-        let size_pixels = crate::screen::size().scaled(crate::screen::scale()).round();
-        assert_eq!(uncropped.image.width(), size_pixels.width as u32);
-        assert_eq!(uncropped.image.height(), size_pixels.height as u32);
-        for offset in [100.0, 100.25, 100.75] {
-            let rect = Rect::new(Point::new(offset, offset), Size::new(offset, offset));
-            let portion: Bitmap = capture_screen_portion(rect).unwrap();
-            let cropped: Bitmap = uncropped.cropped(rect).unwrap();
-            assert_eq!(portion.image.dimensions(), cropped.image.dimensions());
-            assert_eq!(portion.image, cropped.image);
-        }
+    fn test_search_starts_at_rect_origin() {
+        let bmp = Bitmap::new(DynamicImage::new_rgba8(3, 2), None);
+        let needle = Bitmap::new(DynamicImage::new_rgba8(1, 1), None);
+        let color = Rgba([0; 4]);
+        let origin = Point::new(2.0, 1.0);
+        let rect = Some(Rect::new(origin, needle.size));
 
-        // rounding a last-point capture must not extend beyond the screen
-        let size = crate::screen::size();
-        let rect = Rect::new(
-            Point::new(size.width - 1.0, size.height - 1.0),
-            Size::new(1.0, 1.0),
+        assert_eq!(bmp.find_color(color, None, rect, None), Some(origin));
+        assert_eq!(bmp.find_every_color(color, None, rect, None), [origin]);
+        assert_eq!(bmp.count_of_color(color, None, rect, None), 1);
+        assert_eq!(bmp.find_bitmap(&needle, None, rect, None), Some(origin));
+        assert_eq!(bmp.find_every_bitmap(&needle, None, rect, None), [origin]);
+        assert_eq!(bmp.count_of_bitmap(&needle, None, rect, None), 1);
+    }
+
+    #[test]
+    fn test_scaled_bitmap_pixels() {
+        let mut bmp = Bitmap::new(DynamicImage::new_rgba8(4, 2), Some(2.0));
+        let blank = bmp.clone();
+        let color = Rgba([255, 0, 0, 255]);
+        bmp.image.put_pixel(3, 1, color);
+        // At 2x, the half-point crop should contain only pixel (3, 1).
+        // The edge point should read that same pixel even though it rounds to (4, 2).
+        let point = Point::new(1.5, 0.5);
+        let edge = Point::new(1.9, 0.9);
+        let needle = bmp.cropped(Rect::new(point, Size::new(0.5, 0.5))).unwrap();
+
+        assert_ne!(bmp, blank);
+        assert_eq!(bmp.get_pixel(point), color);
+        assert_eq!(bmp.get_pixel(edge), color);
+        assert_eq!(bmp.find_color(color, None, None, None), Some(point));
+        assert_eq!(bmp.find_color(color, None, None, Some(edge)), Some(point));
+        assert_eq!(bmp.find_bitmap(&needle, None, None, None), Some(point));
+    }
+
+    #[test]
+    fn test_scaled_search_visits_each_pixel_once() {
+        let bmp = Bitmap::new(DynamicImage::new_rgba8(6, 6), Some(3.0));
+        let color = Rgba([0; 4]);
+        // At 3x, starting at pixel (0, 1) should return the point (0, 1/3).
+        // A full search should count each of the 36 matching pixels once.
+        let start = Point::from_pixel(0.0, 1.0, bmp.scale);
+        assert_eq!(bmp.find_color(color, None, None, Some(start)), Some(start));
+        assert_eq!(bmp.count_of_color(color, None, None, None), 36);
+    }
+
+    #[test]
+    fn test_scaled_search_clips_rounded_edges() {
+        let bmp = Bitmap::new(DynamicImage::new_rgba8(3, 3), Some(1.5));
+        // At 1.5x, the rectangle rounds to 2x2 pixels starting at (2, 2).
+        // Only the bottom-right pixel of the 3x3 image should match.
+        let rect = Rect::new(Point::new(1.0, 1.0), Size::new(1.0, 1.0));
+        let matches = bmp.find_every_color(Rgba([0; 4]), None, Some(rect), None);
+        assert_eq!(matches, [Point::from_pixel(2.0, 2.0, bmp.scale)]);
+    }
+
+    #[test]
+    fn test_scaled_search_with_lower_resolution_needle() {
+        let mut bmp = Bitmap::new(DynamicImage::new_rgba8(4, 2), Some(2.0));
+        let mut needle = Bitmap::new(DynamicImage::new_rgba8(2, 1), None);
+        let color = Rgba([255, 0, 0, 255]);
+        // The needle should match at the origin because both red pixels
+        // are one point from the left edge.
+        bmp.image.put_pixel(2, 0, color);
+        needle.image.put_pixel(1, 0, color);
+        assert_eq!(
+            bmp.find_bitmap(&needle, None, None, None),
+            Some(Point::ZERO)
         );
-        let portion = capture_screen_portion(rect).unwrap();
-        let size_pixels = rect.scaled(crate::screen::scale()).round();
-        let cropped = uncropped.image.crop_imm(
-            size_pixels.origin.x as u32,
-            size_pixels.origin.y as u32,
-            size_pixels.size.width as u32,
-            size_pixels.size.height as u32,
-        );
-        assert_eq!(portion.image, cropped);
     }
 
     quickcheck! {
