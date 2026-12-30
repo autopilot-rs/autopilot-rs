@@ -63,6 +63,11 @@ fn test_move_to() {
             size
         );
     }
+
+    assert!(matches!(
+        mouse::move_to(Point::new(size.width, 0.0)),
+        Err(mouse::MouseError::OutOfBounds)
+    ));
 }
 
 fn round_nearest_hundredth(x: f64) -> f64 {
@@ -111,4 +116,10 @@ fn test_capture_screen_portion() {
         size_pixels.size.height as u32,
     );
     assert_eq!(portion.image, cropped);
+
+    let outside = Rect::new(rect.origin, Size::new(2.0, 2.0));
+    assert!(matches!(
+        capture_screen_portion(outside),
+        Err(image::ImageError::Limits(_))
+    ));
 }
