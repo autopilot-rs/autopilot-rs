@@ -3,7 +3,7 @@ use crate::bitmap::Bitmap;
 use crate::geometry::{Point, Rect, Size};
 use crate::mouse::{Button, ScrollDirection};
 use crate::screen;
-use image::{DynamicImage, GenericImage, ImageError, ImageResult, Rgba};
+use image::{DynamicImage, GenericImage, ImageResult, Rgba};
 use scopeguard::guard;
 use std::ptr::NonNull;
 
@@ -219,7 +219,7 @@ pub(crate) fn capture_screen_portion(rect: Rect) -> ImageResult<Bitmap> {
         };
         let image_ptr = unsafe {
             guard(
-                x11::xlib::XGetImage(
+                NonNull::new(x11::xlib::XGetImage(
                     display.as_ptr(),
                     *root_window,
                     scaled_rect.origin.x as i32,
@@ -228,18 +228,14 @@ pub(crate) fn capture_screen_portion(rect: Rect) -> ImageResult<Bitmap> {
                     scaled_rect.size.height as u32,
                     x11::xlib::XAllPlanes(),
                     x11::xlib::ZPixmap,
-                ),
+                ))
+                .expect("Autopilot X11 backend: XGetImage failed to capture the screen portion"),
                 |i| {
-                    x11::xlib::XDestroyImage(i);
+                    x11::xlib::XDestroyImage(i.as_ptr());
                 },
             )
         };
-        if image_ptr.is_null() {
-            return Err(ImageError::IoError(std::io::Error::other(
-                "Could not capture screen portion".to_string()
-            )));
-        }
-        let image = unsafe { **image_ptr };
+        let image = unsafe { image_ptr.as_ref() };
         let bytes_per_pixel = image.bits_per_pixel / 8;
         let buflen: usize = image.width as usize * image.height as usize * bytes_per_pixel as usize;
         let buffer: &[u8] = unsafe { std::slice::from_raw_parts(image.data as *mut u8, buflen) };
